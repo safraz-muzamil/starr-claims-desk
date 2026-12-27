@@ -1,0 +1,26 @@
+<!doctype html><meta charset="UTF-8"><title>Claims desk · Integration check</title><link rel="stylesheet" href="/style.css">
+<main><a href="/">← Claims desk</a><h1>Integration check</h1><section class="panel"><p>Test the public evaluation contract with a <a href="/api/sample.pdf">generated two-page scan</a>. The invented identity deliberately differs from the sandbox member. The line sum also differs from the invoice. Expect a query. This does not submit a decision.</p><button id="run" class="primary">Run evaluation</button><pre id="result">Waiting</pre><div id="audit"></div></section></main>
+<script>
+const run=document.getElementById('run'), log=document.getElementById('result')
+run.onclick=async()=>{
+ run.disabled=true
+ log.textContent='Queueing…'
+ try{
+ const data={claim_id:'DEMO-CHECK',policy_number:'STH2400074',files:[location.origin+'/api/sample.pdf'],network:true}
+ const res=await fetch('/api/eval/claims',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+ const first=await res.json()
+ if(!res.ok)throw Error(JSON.stringify(first))
+ for(let i=0;i<70;i++){
+   await new Promise(ok=>setTimeout(ok,1800))
+   const state=await (await fetch(first.status_url)).json()
+   log.textContent=JSON.stringify(state,null,2)
+   if(['ready','failed'].includes(state.status)){
+    const job=await(await fetch('/api/job/'+first.status_url.split('/').pop())).json()
+    document.getElementById('audit').textContent=[job.step,...(job.events||[]).map(x=>x.what),job.duration+' s'].join(' · ')
+    return
+   }
+ }
+ }catch(e){log.textContent=e.message}
+ finally{run.disabled=false}
+}
+</script>
