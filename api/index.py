@@ -34,6 +34,13 @@ class handler(BaseHTTPRequestHandler):
         if not path.startswith('/'):path='/'+path
         if path in ('/','/check.html','/app.js','/style.css','/policies.js'):
             return self.reply((Path('public')/(path[1:] or 'index.html')).read_bytes(),200,{'/':'text/html; charset=utf-8','/check.html':'text/html; charset=utf-8','/app.js':'application/javascript','/style.css':'text/css','/policies.js':'application/javascript'}[path])
+        scan=re.fullmatch(r'/api/scans/DEMO-10([0-6])(?:\.pdf|/([12])\.jpg)',path)
+        if scan and self.command=='GET':
+            from demo_scans import packet
+            pdf,pages=packet(int(scan[1]))
+            if scan[2]:
+                return self.reply(pages[int(scan[2])-1][0],200,'image/jpeg')
+            return self.reply(pdf,200,'application/pdf')
         if path=='/api/sample.pdf' and os.getenv('ENABLE_EVAL')=='1':
             from examples import test_document
             return self.reply(test_document(),200,'application/pdf')

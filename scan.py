@@ -29,15 +29,52 @@ def straighten(im):
     fixed=gray.rotate(angle,Image.Resampling.BICUBIC,fillcolor=255)
     return fixed.point(lambda x: 255 if x>185 else max(0,(x-80)*2))
 
+def bill_retry(first, render):
+    """Keep every mismatch unless two larger renders agree on all line amounts."""
+    from extract import classify, extract
+    if classify(first)!='bill':
+        return first
+    base=extract([first],{},None)
+    if 'total_mismatch' not in base['flags'] or not base['items']:
+        return first
+    lines=first.splitlines()
+    revisions=[]
+    for size in (2000,2200):
+        candidate=render(size)
+        other=extract([candidate],{},None)
+        if other['printed']!=base['printed'] or 'total_mismatch' in other['flags']:
+            return first
+        if [k for k,v in other['items']] != [k for k,v in base['items']]:
+            return first
+        revisions.append((other['items'],candidate.splitlines()))
+    if revisions[0][0]!=revisions[1][0]:
+        return first
+    changes=[k for (k,v),(_,w) in zip(base['items'],revisions[0][0]) if v!=w]
+    if len(changes)!=1:
+        return first
+    prefix=changes[0]+' '
+    old=[l for l in lines if l.startswith(prefix)]
+    new=[l for l in revisions[0][1] if l.startswith(prefix)]
+    if len(old)!=1 or len(new)!=1:
+        return first
+    lines[lines.index(old[0])]=new[0]
+    corrected='\n'.join(lines)
+    if extract([corrected],{},None)['items']!=revisions[0][0]:
+        return first
+    return corrected+'\nOCR recheck (two resolutions agreed). First reading | '+old[0]+' |'
+
+
 def read(data):
     if data.startswith(b'%PDF'):
         with fitz.open(stream=data,filetype='pdf') as doc:
             if len(doc)>50: raise ValueError('page limit')
             for p in doc:
                 text=p.get_text(sort=True)
-                pix=p.get_pixmap(matrix=fitz.Matrix(1650/max(p.rect),1650/max(p.rect)),colorspace=fitz.csGRAY)
-                im=Image.frombytes('L',(pix.width,pix.height),pix.samples)
-                yield page(im,text)
+                def render(size):
+                    scale=size/max(p.rect)
+                    pix=p.get_pixmap(matrix=fitz.Matrix(scale,scale),colorspace=fitz.csGRAY)
+                    return page(Image.frombytes('L',(pix.width,pix.height),pix.samples),'')
+                yield page(None,text) if len(text.strip())>=30 else bill_retry(render(1650),render)
     else:
         with Image.open(io.BytesIO(data),formats=['JPEG','PNG','WEBP']) as im:
             if im.width*im.height>22000000 or im.height>im.width*5: raise ValueError('dimensions')

@@ -52,6 +52,9 @@ def process(key,data,uploads=None):
                 job['step']=f'Read {i+1} of {len(data["files"])} files'
                 if i==0 or (i+1)%5==0:
                     save(key,job)
+            for index, source in enumerate(pages):
+                if 'OCR recheck (two resolutions agreed)' in source['text']:
+                    event(job,f'Invoice OCR rechecked on page {index+1} · first reading retained in transcript')
             event(job,f'OCR complete · {len(pages)} pages')
             try: policy=lookup.result()
             except Exception:policy={}

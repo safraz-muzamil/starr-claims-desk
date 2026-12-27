@@ -1,5 +1,10 @@
 # Release notes
 
+## 1.2 · 27 December 2026 · Source documents
+
+- Added seven synthetic scanned PDFs, matching inline previews, OCR transcripts and highlighted rows so officers can trace each figure to the page.
+- Added two higher-resolution OCR checks for scanned PDF invoices with mismatched totals. Keep the first reading in the transcript when a single amount is corrected. Preserve unresolved differences for review.
+
 ## 1.1 · 27 December 2026 · FDE pilot
 
 Starr approved a day-care exemption and a network incentive for its next policy year. The release date and the effective date differ.

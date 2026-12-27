@@ -67,12 +67,26 @@ function operations(){
  line('Difference',money(sum(replay,j=>j.detail.replay.new-j.detail.replay.old)))+'<p>This difference is a scenario estimate. It does not measure fraud or realised savings.</p></div></div>'
  $('ageing').onclick=()=>{filter='Ageing';search='';home()}
 }
-function source(j,i,needle=''){
+function scanLinks(j){
+ const pdf='/api/scans/'+encodeURIComponent(j.claim)+'.pdf'
+ return '<div class="tabs"><a href="'+pdf+'" target="_blank" rel="noopener">Open scanned PDF ↗</a><a download href="'+pdf+'">Download PDF</a></div>'
+}
+function source(j,i,needle='',key=''){
  const p=j.pages[i];if(!p){popup('No source page found. Ask for the missing document.');return}
  const url=files[j.key]?.[p.file]
  const text=esc(p.text)
  let n=esc(needle)
  if(n&&!text.includes(n)&&/^[0-9,]+$/.test(n))n=n.replaceAll(',','')
+ if(j.demo && p.anchors){
+  const top=p.anchors[key||needle]
+  const highlight=Number.isFinite(top)?'<span class="focusRow" style="top:'+top+'%"></span>':''
+  const comparison=i===0?'<p>Printed '+money(j.c.printed)+' · Line sum '+money(j.c.fields.total_billed)+'</p>':''
+  popup('<small>'+esc(j.claim)+' · Synthetic scan · Page '+(i+1)+' of 2</small><div class="tabs">'+['Bill','Discharge summary'].map((label,k)=>'<button data-scan="'+k+'" '+(i===k?'disabled':'')+'>'+label+'</button>').join('')+'</div>'+scanLinks(j)+comparison+
+   '<div class="paper"><img alt="'+esc(j.c.kinds[i])+' scan" src="/api/scans/'+encodeURIComponent(j.claim)+'/'+(i+1)+'.jpg">'+highlight+'</div><details><summary>OCR transcript</summary><pre>'+(n?text.split(n).join('<mark>'+n+'</mark>'):text)+'</pre></details>')
+  document.querySelectorAll('[data-scan]').forEach(b=>b.onclick=()=>source(j,+b.dataset.scan))
+  modal.scrollTop=0
+  return
+ }
  popup('<small>'+esc(j.c.kinds[i])+' · File '+(p.file+1)+' / page '+p.page+'</small><h2>Source evidence</h2><pre>'+(n?text.split(n).join('<mark>'+n+'</mark>'):text)+'</pre>'+(url?'<iframe title="Source document" src="'+url+'#page='+p.page+'"></iframe>':'<p>'+(j.demo?'Synthetic source page':'OCR transcript · original available during upload session')+'</p>'))
 }
 function inspect(j){
@@ -80,8 +94,8 @@ function inspect(j){
  const c=j.c,d=j.detail,r=d.result,f=c.fields,alert=r.fraud_flags.length||d.checks.length
  main.innerHTML=act('back','← Review queue','link')+'<div class="row"><div><h1>'+esc(f.patient_name||'Unknown patient')+'</h1><p>'+esc(j.claim+'　/　'+c.hospital+'　/　'+c.plan)+'　·　'+r.claim_type+'　·　Rules '+d.version+'</p></div>'+act('chat','Ask this claim ↗','primary')+'</div>'+
  (alert?'<div class="banner warn"><b>Verify before release</b>　'+esc([...r.fraud_flags.map(human),...d.checks].join(' · '))+(r.fraud_flags.includes('total_mismatch')?'<br>Printed '+money(c.printed)+'　 /　Line sum '+money(f.total_billed)+'　 /　Difference '+money(Math.abs(c.printed-f.total_billed)):'')+'</div>':'')+
- '<div class="split"><section><div class="panel"><h2>Evidence</h2><p>Open any value to inspect its source page.</p><div class="detail">'+Object.entries(f).map(([k,v])=>'<div><small>'+human(k)+'</small><button class="link" data-source="'+k+'">'+esc(k==='total_billed'?money(v):v||'Unavailable')+' ↗</button></div>').join('')+
- '<div><small>Hospital network</small><select id="network" '+(j.final||j.pending?'disabled':'')+'><option value="" disabled '+(c.network===null?'selected':'')+'>Select network</option><option value="1" '+(c.network===true?'selected':'')+'>In network</option><option value="0" '+(c.network===false?'selected':'')+'>Non-network</option></select></div></div><div class="tabs">'+j.pages.map((p,i)=>'<button data-p="'+i+'">'+esc(c.kinds[i])+' '+(i+1)+' ↗</button>').join('')+'</div></div>'+
+ '<div class="split"><section><div class="panel"><h2>Evidence</h2>'+(j.demo?scanLinks(j)+'<div class="previews">'+['1 · Bill','2 · Discharge summary'].map((label,i)=>'<button data-p="'+i+'"><img alt="" src="/api/scans/'+encodeURIComponent(j.claim)+'/'+(i+1)+'.jpg">'+label+' ↗</button>').join('')+'</div>':'')+'<p>Open any value to inspect its source page.</p><div class="detail">'+Object.entries(f).map(([k,v])=>'<div><small>'+(k==='total_billed'?'Billed line sum':human(k))+'</small><button class="link" data-source="'+k+'">'+esc(k==='total_billed'?money(v):v||'Unavailable')+' ↗</button></div>').join('')+
+ '<div><small>Hospital network</small><select id="network" '+(j.final||j.pending?'disabled':'')+'><option value="" disabled '+(c.network===null?'selected':'')+'>Select network</option><option value="1" '+(c.network===true?'selected':'')+'>In network</option><option value="0" '+(c.network===false?'selected':'')+'>Non-network</option></select></div></div><div class="tabs" '+(j.demo?'style="display:none"':'')+'>'+j.pages.map((p,i)=>'<button data-p="'+i+'">'+esc(c.kinds[i])+' '+(i+1)+' ↗</button>').join('')+'</div></div>'+
  '<div class="panel"><div class="row"><h2>Bill reconciliation</h2>'+act('clause','Policy clauses ↗','link')+'</div><div class="scroll"><table><thead><tr><th>Item</th><th>Billed</th><th>Allowed</th><th>Basis</th></tr></thead><tbody>'+d.lines.map((x,i)=>'<tr><td><button class="link" data-line="'+i+'">'+esc(x.label)+'</button></td><td>'+money(x.billed)+'</td><td>'+money(x.allowed)+'</td><td>'+esc(x.reason)+'</td></tr>').join('')+'</tbody></table></div></div></section>'+
  '<aside><div class="panel">'+pill(j.final?'Reviewed':r.decision,r.decision==='query'?'warn':'')+'<div class="big">'+money(j.final?j.final[0]:r.payable_amount)+'</div><p>'+esc(d.reason)+'</p>'+line('Billed lines',money(f.total_billed))+line('After line rules',money(d.subtotal))+line('After caps',money(d.covered))+line('Co-pay · '+d.share+'%',money(d.covered-r.payable_amount))+line('Provisional payable',money(r.payable_amount))+
  (j.final?'<p>Recorded · '+esc(j.final.join(' / '))+'</p>':'<div class="actions">'+act('confirm',j.pending?'Retry submission':'Review decision','primary')+'</div>')+
@@ -100,7 +114,7 @@ function inspect(j){
    persist();inspect(j)
   }catch(err){inspect(j);popup(esc(err.message))}
  }
- document.querySelectorAll('[data-source]').forEach(b=>b.onclick=()=>{let k=b.dataset.source;source(j,c.sources[k],k==='total_billed'?c.printed.toLocaleString('en-US'):f[k])})
+ document.querySelectorAll('[data-source]').forEach(b=>b.onclick=()=>{let k=b.dataset.source;source(j,c.sources[k],k==='total_billed'?c.printed.toLocaleString('en-US'):f[k],k)})
  document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>source(j,+b.dataset.p))
  document.querySelectorAll('[data-line]').forEach(b=>b.onclick=()=>source(j,c.sources.total_billed,d.lines[b.dataset.line].label))
  scrollTo(0,0)
@@ -198,7 +212,10 @@ async function start(){
  const examples=await api('examples')
  jobs=examples.map((j,index)=>({...j,index}))
  const history=JSON.parse(localStorage.getItem('starr-v3')||'[]')
- for(const stored of history.filter(s=>s.demo))jobs[stored.index]=stored
+ for(const stored of history.filter(s=>s.demo)){
+  const fresh=jobs[stored.index]
+  if(fresh?.claim===stored.claim)jobs[stored.index]={...stored,pages:fresh.pages,c:{...stored.c,sources:fresh.c.sources,kinds:fresh.c.kinds}}
+ }
  for(const stored of history.filter(s=>!s.demo).reverse()){
  try{const j=await api('job/'+stored.key);if(j.status==='ready')jobs.unshift({...j,key:stored.key})}catch{}
  }

@@ -15,7 +15,11 @@ Only synthetic documents belong in this public sandbox. Test login is unnecessar
 5. Open **Operations** for queue age, overrides and a comparison of policy versions. The difference in projected payments is a scenario result, not booked savings.
 6. Run the integration check above. It generates a two-page raster PDF, calls the real evaluation endpoint, polls it, and reports extraction and lookup events without submitting a decision.
 
-The seven preloaded illustrations use invented text and simulated receipt times. They run through the parser and rules. New claim accepts synthetic PDF, PNG and JPEG files with a combined size up to 3 MB. Use the matching policy number from the supplied index. The evaluator accepts direct HTTPS file URLs, with separate limits described below.
+Each of the seven fictional cases has a two-page image-only PDF. Open **Evidence** to compare the bill and discharge summary with the OCR transcript. Clicking a field or bill line highlights its row using template coordinates. Receipt times are simulated. Run `python3 demo_scans.py` to regenerate the OCR cache used by the parser and rules. The tests read the pixels again and check the cache, fields and calculations. Uploaded files use live OCR or embedded text and page-level links. Original uploads are available only in the current browser session.
+
+A fresh offline pass through all 286 pages of the 60 supplied cases identified one false invoice discrepancy from a misread digit. Two higher-resolution OCR passes corrected it while retaining both other invoice discrepancies. Only 20 claims have gold labels.
+
+ New claim accepts synthetic PDF, PNG and JPEG files with a combined size up to 3 MB. Use the matching policy number from the supplied index. The evaluator accepts direct HTTPS file URLs, with separate limits described below.
 
 ## Setup
 
@@ -96,7 +100,7 @@ Nine authored fixtures use the same calculation with the legacy branch forced fo
 | Same-day Senior cataract outside network | 24,000 | 21,000 | daycare |
 | Smart day-care at 61 outside network | 45,000 | 37,500 | daycare |
 
-The local suite passed 21 tests (12 core cases and 9 integration and edge tests) including retries, expiry, duplicate invoices, age boundaries, exclusions, waits and the hook result shape. A fresh offline run averaged 851.81 ms for reading and OCR, 0.288 ms for extraction and 0.082 ms for rules per claim on the development Mac. A live generated-scan run took 31.42 seconds in the worker, including core lookup. It returned ₹40,200, query, name_age_mismatch and total_mismatch. This is one observation, not a latency percentile. Paid inference API fees were ₹0. Compute, network, staff time and future hosting costs are unmeasured.
+The local suite passed 24 tests (12 core cases, 9 integration and edge tests, and 3 scan tests) including retries, expiry, duplicate invoices, age boundaries, exclusions, waits and the hook result shape. A fresh offline run averaged 851.81 ms for reading and OCR, 0.288 ms for extraction and 0.082 ms for rules per claim on the development Mac. A live generated-scan run took 31.42 seconds in the worker, including core lookup. It returned ₹40,200, query, name_age_mismatch and total_mismatch. This is one observation, not a latency percentile. Paid inference API fees were ₹0. Compute, network, staff time and future hosting costs are unmeasured.
 
 ## Feature status and limits
 

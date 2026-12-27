@@ -3,7 +3,7 @@ from extract import extract
 from workflow import adjudicate
 import time
 
-def examples():
+def examples(use_scans=True):
     cases=[
       ('Meera Das','City Care','Senior','Cataract',68,False,0,0,80000,0,28),
       ('Rohan Ali','Lake Hospital','Smart','Dengue fever',41,True,2,8000,32000,5500,37),
@@ -20,19 +20,23 @@ def examples():
         items=room+f'Doctor visit charges 4800.00\nPharmacy {amt-4800}.00'
         if i in (0,5):items+='\nAdmission kit 500.00'
         total=amt+rate*days+gap+(500 if i in (0,5) else 0)
-        docs=[f'{hosp}\nFINAL BILL / INVOICE\nBill No: SAMPLE-{i}\nPatient: {name}\n{items}\nTOTAL {total}.00',
+        docs=[f'{hosp}\nFINAL BILL / INVOICE\nBill No: SAMPLE-{i or 7}\nPatient: {name}\n{items}\nTOTAL {total}.00',
               f'{hosp}\nDISCHARGE SUMMARY\nName: {name}\nAge: {age} years\nDate of admission: {a}\nDate of discharge: {d}\nDiagnosis: {dx}\nProcedure: '+('Day-care' if i==0 or days==0 else 'Inpatient')]
         policy=dict(Plan=plan,SumInsured=500000,FirstPolicyStartDate='2022-01-01',Age=age)
+        if use_scans:
+            from demo_ocr import PAGES
+            docs=[p['text'] for p in PAGES[i]]
         c=extract(docs,policy,net)
+        c['hospital']=c['hospital'].split(' SYNTHETIC')[0]
         out.append(dict(claim='DEMO-10'+str(i),policy='Illustrative cover',created=time.time()-hours*3600,c=c,detail=adjudicate(c),
-            pages=[dict(file=j,page=1,text=t) for j,t in enumerate(docs)],events=[dict(at=time.time()-hours*3600,what='Synthetic example · rules evaluated')],status='ready',demo=True))
+            pages=PAGES[i] if use_scans else [dict(file=j,page=1,text=t) for j,t in enumerate(docs)],events=[dict(at=time.time()-hours*3600,what='Synthetic example · rules evaluated')],status='ready',demo=True))
     return out
 
 def test_document():
     """Generate a scan from scratch on the server, using invented details only."""
     import fitz
     doc=fitz.open()
-    for page in examples()[1]['pages']:
+    for page in examples(False)[1]['pages']:
         sheet=doc.new_page()
         sheet.insert_text((55,75),page['text'],fontsize=15,lineheight=1.7)
     scans=fitz.open()
