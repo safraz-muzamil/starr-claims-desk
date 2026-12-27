@@ -8,7 +8,7 @@ from urllib.parse import urlsplit,parse_qs
 
 queue=ThreadPoolExecutor(1)
 def submit(data,upload=False):
-    if not isinstance(data.get('files'),list) or not 1<=len(data['files'])<=40:raise ValueError()
+    if not isinstance(data,dict) or not isinstance(data.get('files'),list) or not 1<=len(data['files'])<=40:raise ValueError()
     if not all(re.fullmatch(r'[\w.-]{1,80}',data.get(k,'')) for k in ('policy_number','claim_id')):raise ValueError()
     if type(data['network'])!=bool and not (upload and data['network'] is None):raise ValueError()
     blobs=[base64.b64decode(x,validate=True) for x in data['files']] if upload else None
@@ -32,9 +32,9 @@ class handler(BaseHTTPRequestHandler):
         u=urlsplit(self.path)
         path=parse_qs(u.query).get('route',[u.path])[0]
         if not path.startswith('/'):path='/'+path
-        if path in ('/','/app.js','/style.css','/policies.js'):
-            return self.reply((Path('public')/(path[1:] or 'index.html')).read_bytes(),200,{'/':'text/html; charset=utf-8','/app.js':'application/javascript','/style.css':'text/css','/policies.js':'application/javascript'}[path])
-        if path=='/api/sample.pdf':
+        if path in ('/','/check.html','/app.js','/style.css','/policies.js'):
+            return self.reply((Path('public')/(path[1:] or 'index.html')).read_bytes(),200,{'/':'text/html; charset=utf-8','/check.html':'text/html; charset=utf-8','/app.js':'application/javascript','/style.css':'text/css','/policies.js':'application/javascript'}[path])
+        if path=='/api/sample.pdf' and os.getenv('ENABLE_EVAL')=='1':
             from examples import test_document
             return self.reply(test_document(),200,'application/pdf')
         if path=='/api/examples':
@@ -43,7 +43,9 @@ class handler(BaseHTTPRequestHandler):
         if path=='/api/simulate' and self.command=='POST':
             from examples import examples
             params=json.loads(self.rfile.read(min(300,int(self.headers.get('Content-Length',0)))))
-            j=examples()[int(params['i'])]
+            if type(params['network'])!=bool or type(params['i'])!=int or not 0<=params['i']<7:
+                raise ValueError()
+            j=examples()[params['i']]
             j['c']['network']=params['network']
             j['detail']=adjudicate(j['c'])
             return self.reply(j)
@@ -65,6 +67,7 @@ class handler(BaseHTTPRequestHandler):
         op,key=m.groups()
         job=load(key)
         if not job:return self.reply({},404)
+        if (op in ('review','network'))!=post:return self.reply({},405)
         if op=='eval/status':
             result={'status':job['status']}
             if job['status']=='ready':result['result']=job['detail']['result']
@@ -79,7 +82,8 @@ class handler(BaseHTTPRequestHandler):
                     job['detail']=adjudicate(job['c'])
                     event(job,'Officer set network '+str(data['network'])+' · '+job['detail']['reason'])
                 else:
-                    amount,decision,reason=int(data['amount']),data['decision'],data['reason'].strip()[:400]
+                    if type(data['amount'])!=int:raise ValueError()
+                    amount,decision,reason=data['amount'],data['decision'],data['reason'].strip()[:400]
                     total=job['c']['fields']['total_billed']
                     if not reason or not 0<=amount<=total or decision not in ('query','approve','partial','reject'):raise ValueError()
                     if decision!='query' and (decision!=('reject' if amount==0 else 'approve' if amount==total else 'partial') or job['detail']['checks']):raise ValueError()

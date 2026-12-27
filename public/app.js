@@ -14,9 +14,10 @@ const api=async(url,p)=>{
  if(!res.ok)throw Error(j.error||'Request failed ('+res.status+'). Retry from the queue.')
  return j
 }
-const hours=j=>Math.max(0,Math.floor((Date.now()/1000-j.created)/3600))
+const hours=j=>Math.max(0,Math.floor((Date.now()/1000-j.created+1)/3600))
 function priority(j){
  if(j.final)return ['Reviewed','',-1]
+ if(j.pending)return ['Check core receipt','warn',500]
  const f=j.detail.result.fraud_flags
  if(f.length)return [human(f[0]),'red',400+Math.min(hours(j),90)]
  if(hours(j)>=72)return ['Ageing · 72h+','warn',300+Math.min(hours(j),90)]
@@ -37,7 +38,7 @@ function home(){
  metric('Provisional value',money(sum(active,j=>j.detail.result.payable_amount)),'Open recommendations')+'</div>'+
  '<div class="panel"><div class="row"><div class="tabs">'+['All','Alerts','Ageing','Reviewed'].map(k=>'<button data-filter="'+k+'" class="'+(filter===k?'on':'')+'">'+k+'</button>').join('')+'</div><input id="search" placeholder="Find claim, hospital or patient" aria-label="Search" value="'+esc(search)+'"></div>'+
  '<div class="scroll"><table><thead><tr><th>Claim / patient</th><th>Care / plan</th><th>Next check</th><th>Waiting</th><th class="num">Billed</th><th class="num">Provisional</th><th></th></tr></thead><tbody id="rows"></tbody></table></div></div>'+
- '<p>Priority order · Evidence alerts → ageing cases → missing information → standard review. DEMO rows use invented records and simulated waiting times.</p>'
+ '<p><a href="/check.html">Run synthetic integration check ↗</a></p><p>Priority order · Evidence alerts → ageing cases → missing information → standard review. DEMO rows use invented records and simulated waiting times.</p>'
  $('upload').onclick=upload
  $('search').oninput=e=>{search=e.target.value;rows()}
  document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;home()})
@@ -67,9 +68,11 @@ function operations(){
  $('ageing').onclick=()=>{filter='Ageing';search='';home()}
 }
 function source(j,i,needle=''){
- const p=j.pages[i];if(!p)return
+ const p=j.pages[i];if(!p){popup('No source page found. Ask for the missing document.');return}
  const url=files[j.key]?.[p.file]
- const text=esc(p.text),n=esc(needle)
+ const text=esc(p.text)
+ let n=esc(needle)
+ if(n&&!text.includes(n)&&/^[0-9,]+$/.test(n))n=n.replaceAll(',','')
  popup('<small>'+esc(j.c.kinds[i])+' · File '+(p.file+1)+' / page '+p.page+'</small><h2>Source evidence</h2><pre>'+(n?text.split(n).join('<mark>'+n+'</mark>'):text)+'</pre>'+(url?'<iframe title="Source document" src="'+url+'#page='+p.page+'"></iframe>':'<p>'+(j.demo?'Synthetic source page':'OCR transcript · original available during upload session')+'</p>'))
 }
 function inspect(j){
@@ -156,7 +159,7 @@ function chat(j){
  let answer=''
  if(/why|payment|payable|deduct|co.?pay|decision/i.test(q))answer=money(r.payable_amount)+' · '+d.reason
  if(/fraud|alert|mismatch|discrepan/i.test(q))answer=(r.fraud_flags.join(', ')||'No automated flags')+' · Printed '+money(c.printed)+' / line sum '+money(c.fields.total_billed)+' · §7.4'
- if(/room/i.test(q))answer='Room limit '+money(d.cap)+' per day · eligible ratio '+d.ratio+'% · §4.1–4.2'
+ if(/room/i.test(q))answer=r.claim_type==='daycare'?'Day-care bypasses room and linked charge reductions · M7':'Room limit '+money(d.cap)+' per day · eligible ratio '+d.ratio+'% · §4.1–4.2'
  const block=document.createElement('div')
  block.innerHTML='<hr><b>'+esc(q)+'</b><p>'+esc(answer||(!lines.length&&!rules.length?'No supporting evidence found.':''))+'</p>'+lines.map(l=>'<div>'+esc(l.t)+' <button class="link" data-doc="'+l.i+'">Source '+(l.i+1)+' ↗</button></div>').join('')+rules.map(([k,t])=>'<p>§'+k+' '+esc(t)+'</p>').join('')
  block.querySelectorAll('[data-doc]').forEach(b=>b.onclick=()=>source(j,+b.dataset.doc))
@@ -167,7 +170,7 @@ function chat(j){
  $('interpret').onclick=async()=>{
  const node=$('interpretation');node.textContent='Loading the on-device language model…'
  try{
- const refs=policies[c.plan],ids=['4.1','4.2','4.3','5.1','6.1',...(d.version==='2027.01'?['M7']:[])]
+ const refs=policies[c.plan],ids=['2.1','3.1','3.2','4.1','4.2','4.3','5.1','5.2','6.1',...(d.version==='2027.01'?['M7']:[])]
  const context=ids.map(k=>'§'+k+' '+refs[k]).join('\n')
  const prompt='Explain in two short sentences why the applicable clauses matter to a claims officer. Cite only supplied clause numbers. Do not calculate money. Facts: '+d.reason+'\n'+context
  let answer
@@ -180,6 +183,11 @@ function chat(j){
  const out=await ai([{role:'user',content:prompt}],{max_new_tokens:110,do_sample:false})
  answer=out[0].generated_text.at(-1).content
  }
+ const citations=Array.from(answer.matchAll(/§\s*(\d+\.\d+|M7)/g),m=>m[1])
+ if(!citations.length||citations.some(id=>!ids.includes(id))){
+   node.textContent='Unverified model citations. Review these policy excerpts instead. '+context
+   return
+ }
  node.textContent='AI draft · verify against policy. '+answer+'\n\n'+context
  }catch{node.textContent='Local model unavailable. Policy excerpts follow. '+contextFallback(j)}
  }
@@ -189,9 +197,10 @@ async function start(){
  try{
  const examples=await api('examples')
  jobs=examples.map((j,index)=>({...j,index}))
- for(const stored of JSON.parse(localStorage.getItem('starr-v3')||'[]')){
- if(stored.demo)jobs[stored.index]=stored
- else try{const j=await api('job/'+stored.key);if(j.status==='ready')jobs.unshift({...j,key:stored.key})}catch{}
+ const history=JSON.parse(localStorage.getItem('starr-v3')||'[]')
+ for(const stored of history.filter(s=>s.demo))jobs[stored.index]=stored
+ for(const stored of history.filter(s=>!s.demo).reverse()){
+ try{const j=await api('job/'+stored.key);if(j.status==='ready')jobs.unshift({...j,key:stored.key})}catch{}
  }
  home()
  }catch(e){main.innerHTML='<h2>Could not open the queue</h2><p>'+esc(e.message)+'</p>'+act('retry','Retry');$('retry').onclick=start}

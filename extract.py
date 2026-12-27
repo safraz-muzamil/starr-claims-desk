@@ -1,5 +1,4 @@
 import re, difflib, hashlib
-from collections import Counter
 from rules import dt
 
 def find(s,p,default=''):
@@ -41,13 +40,33 @@ def extract(texts,policy,network):
     flags,checks=[],[]
     if printed and printed!=total:flags.append('total_mismatch')
     if not printed:checks.append('Verify invoice total')
-    names=[name(t) for t in texts]+[policy.get('MemberName','')]
-    ages=[number(find(t,r'^age(?:\s*/\s*sex)?\W*(\d{1,3})')) for t in (bill,summ)]
-    if any(n and difflib.SequenceMatcher(None,re.sub(r'\W','',n.lower()),re.sub(r'\W','',fields['patient_name'].lower())).ratio()<.89 for n in names) or len(set(ages)-{0})>1:
+    # Prefer the member name corroborated by the card and invoice. Keep the
+    # conflicting summary visible and flag it instead of overwriting evidence.
+    if name(card) and name(card)==name(bill) and name(card)!=name(summ):
+        fields['patient_name']=name(card)
+        sources['patient_name']=ix('ID')
+    def normalized(n):
+        return re.sub(r'\W','',n.casefold())
+    def similarity(n):
+        return difflib.SequenceMatcher(None,normalized(n),normalized(fields['patient_name'])).ratio()
+    names=[name(t) for t in (summ,bill,card)]+[policy.get('MemberName','')]
+    # A malformed token such as 5S4 is unreadable, never age 5.
+    ages=[number(find(t,r'^age(?:\s*/\s*sex)?\W*(\d{1,3})(?!\w)')) for t in (bill,summ)]
+    mismatch=any(n and similarity(n)<.89 for n in names) or len(set(ages)-{0})>1
+    for index,(page,kind) in enumerate(zip(texts,kinds)):
+        other=name(page)
+        if kind in ('prescription','other') and other and similarity(other)<.89:
+            if similarity(other)<.65:
+                mismatch=True
+            else:
+                checks.append('Verify supporting name on page '+str(index+1))
+    if mismatch:
         flags.append('name_age_mismatch')
     for t in (bill,summ):
         a,d=dt(day(t,adm)),dt(day(t,dis))
         if a and d and d<a:flags.append('impossible_dates')
+    if len({re.sub(r'\s','',t) for t,k in zip(texts,kinds) if k=='bill'})>1:
+        checks.append('Verify additional invoice pages')
     room=find(bill,r'^room\W+(.+)')
     rate=number(find(room,r'(?:rs\.?|₹|@)\s*(\d[\d, ]*)'))
     no=find(bill,r'bill no\W+([\w/-]+)')
@@ -55,6 +74,6 @@ def extract(texts,policy,network):
     return dict(fields=fields,items=items,rate=rate,icu='icu' in room.lower(),plan=plan,
         sum=number(str(policy.get('SumInsured') or find(card,r'sum insured\W+(?:Rs\.?)?\s*([\d, ]+)'))),
         start=policy.get('FirstPolicyStartDate',''),dob=policy.get('DateOfBirth') or day(card,'DOB'),
-        age=int(policy.get('Age') or ages[1] or ages[0] or 0) or None,flags=flags,checks=checks,network=network,
+        age=int(policy.get('Age') or ages[1] or ages[0] or 0) or None,flags=sorted(set(flags)),checks=checks,network=network,
         day=bool(re.search(r'\bday[- ]care\b',summ,re.I)),procedure=find(summ,r'procedure\W+(.+)'),
         sources=sources,kinds=kinds,hospital=bill.split('\n')[0],billno=no,fingerprint=fingerprint,printed=printed)

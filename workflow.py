@@ -1,4 +1,4 @@
-import os,time,ipaddress,socket,ssl,http.client,base64,uuid,re,threading
+import time,ipaddress,socket,ssl,http.client,threading
 from urllib.parse import urlsplit
 from concurrent.futures import ThreadPoolExecutor
 from extract import extract
@@ -50,10 +50,12 @@ def process(key,data,uploads=None):
                 for j,s in enumerate(read(blob)):
                     pages.append(dict(file=i,page=j+1,text=s[:12000]))
                 job['step']=f'Read {i+1} of {len(data["files"])} files'
-                if not (os.getenv('BLOB_STORE_ID') or os.getenv('BLOB_READ_WRITE_TOKEN')):save(key,job)
+                if i==0 or (i+1)%5==0:
+                    save(key,job)
             event(job,f'OCR complete · {len(pages)} pages')
             try: policy=lookup.result()
             except Exception:policy={}
+        job['read_seconds']=round(time.time()-job['created'],3)
         c=extract([p['text'] for p in pages],policy,data['network'])
         event(job,'Policy retrieved' if policy else 'Core unavailable · ID estimate only')
         with lock:
