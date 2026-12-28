@@ -7,7 +7,7 @@ const metric=(k,n,h)=>'<div class="card"><small>'+esc(k)+'</small><b>'+esc(n)+'<
 const act=(id,t,cl='')=>'<button class="'+cl+'" id="'+id+'">'+esc(t)+'</button>'
 function popup(html){$('inner').innerHTML=html; if(!modal.open)modal.showModal()}
 $('close').onclick=()=>modal.close()
-let jobs=[],files={},filter='All',search='',selected,view='desk',ai
+let jobs=[],files={},filter='All',search='',selected,view='desk'
 const api=async(url,p)=>{
  const res=await fetch('/api/'+url,p?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)}:{cache:'no-store'})
  const j=await res.json()
@@ -148,6 +148,8 @@ function upload(){
  const docs=await Promise.all(input.map(f=>new Promise((ok,fail)=>{let reader=new FileReader();reader.onload=()=>ok(reader.result.split(',')[1]);reader.onerror=fail;reader.readAsDataURL(f)})))
  const {key}=await api('upload',{claim_id:$('cid').value.trim(),policy_number:$('pol').value.trim(),network:$('net').value===''?null:$('net').value==='1',files:docs})
  files[key]=input.map(f=>URL.createObjectURL(f))
+ // Restore evidence after a same-tab reload when browser quota permits.
+ try{sessionStorage.setItem('scan-'+key,JSON.stringify(docs))}catch{}
  for(let i=0;i<100;i++){
  await new Promise(ok=>setTimeout(ok,1600))
  const j=await api('job/'+key)
@@ -184,23 +186,38 @@ function chat(j){
  $('ask').onsubmit=e=>{e.preventDefault();ask($('question').value);$('question').value=''}
  document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>ask(b.dataset.q))
  $('interpret').onclick=async()=>{
- const node=$('interpretation');node.textContent='Loading the on-device language model…'
+ const node=$('interpretation')
+ const control=$('interpret')
+ control.disabled=true
+ node.textContent='Loading the on-device language model…'
+ let expired=false,worker,cancel
+ const timer=setTimeout(()=>{
+  expired=true
+  worker?.terminate()
+  cancel?.(Error('Timeout'))
+  node.textContent='Model timed out. Review the policy excerpts. '+contextFallback(j)
+  control.disabled=false
+ },120000)
  try{
  const refs=policies[c.plan]
  const ids=Array.from(new Set([...(r.fraud_flags.length?['7.4']:[]),...(r.claim_type==='daycare'||d.version==='2027.01'&&c.network===false?['M7']:[]),...Array.from([d.reason,...d.lines.map(l=>l.reason)].join(' ').matchAll(/§(\d+\.\d+)/g),m=>m[1])])).filter(k=>refs?.[k])
  if(!ids.length)throw Error('No applicable policy')
  const context=ids.map((k,i)=>String.fromCharCode(65+i)+'. §'+k+' '+refs[k]).join('\n')
+ node.textContent='Matching policy excerpts locally… '+context
  const prompt='Choose the most important policy clause to explain this claim review. Prioritize inconsistent records, then payment restrictions. Reply only with the letter of the best option.\nClaim: '+d.reason+'\nOptions:\n'+context
  let answer
  if(window.LanguageModel&&await window.LanguageModel.availability()!=='unavailable'){
  const session=await window.LanguageModel.create();answer=await session.prompt(prompt);session.destroy()
  }else{
- const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2')
- env.allowLocalModels=false
- ai=ai||await pipeline('text-generation','onnx-community/Qwen2.5-0.5B-Instruct',{dtype:'q4',device:'wasm'})
- const out=await ai([{role:'user',content:prompt}],{max_new_tokens:8,do_sample:false})
- answer=out[0].generated_text.at(-1).content
+ answer=await new Promise((resolve,reject)=>{
+  cancel=reject
+  worker=new Worker('/clause-worker.js',{type:'module'})
+  worker.onerror=()=>reject(Error('Worker unavailable'))
+  worker.onmessage=({data})=>data.failed?reject(Error('Model unavailable')):resolve(data.answer)
+  worker.postMessage(prompt)
+ })
  }
+ if(expired)return
  const index=(answer.trim().match(/^(?:option\s*)?([A-Z])\b/i)?.[1]||'').toUpperCase().charCodeAt(0)-65
  const id=ids[index]
  if(!id){
@@ -208,7 +225,8 @@ function chat(j){
    return
  }
  node.textContent='AI clause selection · '+c.plan+' §'+id+' — '+refs[id]+' Evidence · '+(id==='7.4'?r.fraud_flags.map(human).join(', '):d.reason)
- }catch{node.textContent='Local model unavailable. Policy excerpts follow. '+contextFallback(j)}
+ }catch{if(!expired)node.textContent='Local model unavailable. Policy excerpts follow. '+contextFallback(j)}
+ finally{worker?.terminate();clearTimeout(timer);if(!expired)control.disabled=false}
  }
 }
 function contextFallback(j){return Object.entries(policies[j.c.plan]||{}).filter(([k])=>k!=='M7'||j.detail.version==='2027.01').map(([k,v])=>'§'+k+' '+v).join(' ')||'Verify membership.'}
@@ -222,7 +240,17 @@ async function start(){
   if(fresh?.claim===stored.claim)jobs[stored.index]={...stored,pages:fresh.pages,c:{...stored.c,sources:fresh.c.sources,kinds:fresh.c.kinds}}
  }
  for(const stored of history.filter(s=>!s.demo).reverse()){
- try{const j=await api('job/'+stored.key);if(j.status==='ready')jobs.unshift({...j,key:stored.key})}catch{}
+ try{const j=await api('job/'+stored.key);if(j.status==='ready'){
+  jobs.unshift({...j,key:stored.key})
+  try{
+   const originals=JSON.parse(sessionStorage.getItem('scan-'+stored.key)||'[]')
+   files[stored.key]=originals.map(encoded=>{
+    const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0))
+    const type=encoded.startsWith('JVBER')?'application/pdf':encoded.startsWith('iVBOR')?'image/png':'image/jpeg'
+    return URL.createObjectURL(new Blob([bytes],{type}))
+   })
+  }catch{}
+ }}catch{}
  }
  home()
  }catch(e){main.innerHTML='<h2>Could not open the queue</h2><p>'+esc(e.message)+'</p>'+act('retry','Retry');$('retry').onclick=start}

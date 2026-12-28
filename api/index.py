@@ -56,8 +56,8 @@ class handler(BaseHTTPRequestHandler):
         u=urlsplit(self.path)
         path=parse_qs(u.query).get('route',[u.path])[0]
         if not path.startswith('/'):path='/'+path
-        if path in ('/','/check.html','/app.js','/style.css','/policies.js'):
-            return self.reply((Path('public')/(path[1:] or 'index.html')).read_bytes(),200,{'/':'text/html; charset=utf-8','/check.html':'text/html; charset=utf-8','/app.js':'application/javascript','/style.css':'text/css','/policies.js':'application/javascript'}[path])
+        if path in ('/','/check.html','/app.js','/clause-worker.js','/style.css','/policies.js'):
+            return self.reply((Path('public')/(path[1:] or 'index.html')).read_bytes(),200,{'/':'text/html; charset=utf-8','/check.html':'text/html; charset=utf-8','/app.js':'application/javascript','/clause-worker.js':'application/javascript','/style.css':'text/css','/policies.js':'application/javascript'}[path])
         scan=re.fullmatch(r'/api/scans/DEMO-10([0-6])(?:\.pdf|/([12])\.jpg)',path)
         if scan and self.command=='GET':
             from demo_scans import packet

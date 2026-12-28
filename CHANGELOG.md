@@ -1,5 +1,11 @@
 # Release notes
 
+## 1.4 · 28 December 2026 · OCR and review follow-up
+
+- Handle a currency separator misread as a hyphen on an ID card and compare zero with O in names while retaining the source spelling.
+- Move quantised inference into a browser worker to keep the review controls responsive. Display applicable evidence immediately, with a two-minute fallback.
+- Restore uploaded originals on same-tab reload within browser quota. Added local pack verification and further fraud and day-care tests.
+
 ## 1.3 · 28 December 2026 · Post-deadline verification
 
 - One hosted check stopped polling while the job still showed processing. On Vercel the first poll now starts queued work and polls wait up to four seconds to keep the worker active. Pending inputs are stored privately until completion. A stalled lease can be retried after 115 seconds.

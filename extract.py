@@ -53,7 +53,7 @@ def extract(texts,policy,network):
         fields['patient_name']=name(card)
         sources['patient_name']=ix('ID')
     def normalized(n):
-        return re.sub(r'\W','',n.casefold())
+        return re.sub(r'\W','',n.casefold().replace('0','o'))
     def similarity(n):
         return difflib.SequenceMatcher(None,normalized(n),normalized(fields['patient_name'])).ratio()
     names=[name(t) for t in (summ,bill,card)]+[policy.get('MemberName','')]
@@ -79,7 +79,7 @@ def extract(texts,policy,network):
     no=find(bill,r'bill no\W+([\w/-]+)')
     fingerprint=hashlib.sha256((no or re.sub(r'\W','',bill)).upper().encode()).hexdigest() if bill else ''
     return dict(fields=fields,items=items,rate=rate,icu='icu' in room.lower(),plan=plan,
-        sum=number(str(policy.get('SumInsured') or find(card,r'sum insured\W+(?:Rs\.?)?\s*([\d, ]+)'))),
+        sum=number(str(policy.get('SumInsured') or find(card,r'sum insured\W+(?:Rs[.:-]?)?\s*([\d, ]+)'))),
         start=policy.get('FirstPolicyStartDate',''),dob=policy.get('DateOfBirth') or day(card,'DOB'),
         age=int(policy.get('Age') or ages[1] or ages[0] or 0) or None,flags=sorted(set(flags)),checks=checks,network=network,
         day=bool(re.search(r'\bday[- ]care\b',summ,re.I)),procedure=find(summ,r'procedure\W+(.+)'),

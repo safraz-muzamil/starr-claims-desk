@@ -58,3 +58,35 @@ class Release(unittest.TestCase):
             self.assertEqual(sum(x['allowed'] for x in d['lines']),d['subtotal'])
             self.assertLessEqual(d['covered'],d['subtotal'])
             self.assertEqual(round(d['covered']*(100-d['share'])/100),d['result']['payable_amount'])
+
+    def test_insured_currency_separator(self):
+        for mark in ['Rs-', 'Rs ', 'Rs. ', 'Rs: ']:
+            c=extract(['STARR HEALTH INSURANCE\nSum insured: '+mark+'1,000,000'],{},True)
+            self.assertEqual(c['sum'],1000000)
+
+    def test_bad_scan_and_extensionless_url(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ,dict(VERCEL='1',ENABLE_EVAL='1',
+                CLAIMS_DB=folder+'/db',BLOB_STORE_ID='',BLOB_READ_WRITE_TOKEN='',CORE_PASSWORD='')), \
+                patch('workflow.download',return_value=b'broken scan'):
+            _,ack=request('/api/eval/claims',dict(claim_id='broken',policy_number='A',
+                    network=True,files=['https://example.org/document']))
+            key=ack['status_url'].split('/')[-1]
+            self.assertEqual(request('/api/eval/status/'+key)[1],{'status':'failed'})
+            self.assertNotIn('work',load(key))
+
+    def test_invoice_and_identity_controls(self):
+        bill='FINAL BILL\nPatient: Anita Bose\nAge: 40\nPharmacy 100.00\nTOTAL 100.00'
+        summary='DISCHARGE SUMMARY\nName: Anita Bose\nAge: 40\nDate of admission: 2027-01-01\nDate of discharge: 2027-01-02'
+        for a,b,flags in [(bill,summary,[]),(bill.replace('TOTAL 100','TOTAL 110'),summary,['total_mismatch']),
+                (bill,summary.replace('40','45'),['name_age_mismatch']),
+                (bill,summary.replace('2027-01-02','2026-12-30'),['impossible_dates']),
+                (bill,summary.replace('Bose','B0se'),[])]:
+            self.assertEqual(extract([a,b],{},True)['flags'],flags)
+
+    def test_daycare_room_and_copay(self):
+        c=claim(age=61,network=False,rate=10000,day=True,
+                items=[('Room rent',10000),('Doctor fees',10000),('Gloves',500)])
+        d=decide(c)
+        self.assertEqual((d['ratio'],d['subtotal'],d['share'],d['result']['payable_amount']),(100,20000,25,15000))
+        c['start']='2026-12-30'
+        self.assertEqual(decide(c)['result']['decision'],'reject')

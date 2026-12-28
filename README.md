@@ -15,7 +15,7 @@ Only synthetic documents belong in this public sandbox. Test login is unnecessar
 5. Open **Operations** for queue age, overrides and a comparison of policy versions. The difference in projected payments is a scenario result, not booked savings.
 6. Run the integration check above. It generates a two-page raster PDF, calls the real evaluation endpoint, polls it, and reports extraction and lookup events without submitting a decision.
 
-Each of the seven fictional cases has a two-page image-only PDF. Open **Evidence** to compare the bill and discharge summary with the OCR transcript. Clicking a field or bill line highlights its row using template coordinates. Receipt times are simulated. Run `python3 demo_scans.py` to regenerate the OCR cache used by the parser and rules. The tests read the pixels again and check the cache, fields and calculations. Uploaded files use live OCR or embedded text and page-level links. Original uploads are available only in the current browser session.
+Each of the seven fictional cases has a two-page image-only PDF. Open **Evidence** to compare the bill and discharge summary with the OCR transcript. Clicking a field or bill line highlights its row using template coordinates. Receipt times are simulated. Run `python3 demo_scans.py` to regenerate the OCR cache used by the parser and rules. The tests read the pixels again and check the cache, fields and calculations. Uploaded files use live OCR or embedded text and page-level links. Original uploads are available while reviewing the claim. Same-tab reload recovery depends on browser storage quota.
 
 A fresh offline pass through all 286 pages of the 60 supplied cases identified one false invoice discrepancy from a misread digit. Two higher-resolution OCR passes corrected it while retaining both other invoice discrepancies. Only 20 claims have gold labels.
 
@@ -24,6 +24,8 @@ A fresh offline pass through all 286 pages of the 60 supplied cases identified o
 ## Verification update · 28 December
 
 The 27 December submission window has ended. This revision adds `test_release.py` and a sequential five-case test on the integration page. On Vercel keep polling the status URL to advance queued work. Only use fictional material. Pending inputs may remain in private storage if a client abandons a job. Pre-2027 claims return inpatient for compatibility. An explicit hospital network label on the invoice is used if no network choice is supplied. The test hook boolean always wins. Officer IDs are self-reported in the pilot.
+
+**Reproduce the pack audit** with `python3 verify_pack.py /path/to/extracted/pack` after setup. It verifies excerpts against the policy PDFs, runs the upload handler with an isolated shared invoice index and a stubbed tenure lookup, and then runs the labelled evaluation from the original files. It never sends the supplied files to Vercel. For the offline score, Paid API fees are zero and turnaround excludes the network. On 28 December a local pass reached review for 60/60 jobs with 286 classified pages and 609 item rows. Five sequential public test-hook cases also finished, including a two-JPEG case. They intentionally use different fictional names from the mock member, so all five required review. They validate plumbing and schema, not hidden-set accuracy.
 
 ## Setup
 
@@ -112,10 +114,10 @@ The 27 December local suite passed 24 tests (12 core cases, 9 integration and ed
 | --- | --- |
 | Discovery and rollout | See ARCHITECTURE.md for proposed targets, trade-offs and five-officer rollout. |
 | Ingestion | Queued English OCR and text PDFs, classification, source transcripts, multi-file progress and network retries. Template-dependent. Poor handwriting, Hindi and arbitrary layouts are not validated. |
-| Adjudication | Dated, per-line calculations and clause excerpts. On-device LLM draft available through Ask this claim. Model compatibility, download and device memory affect availability. The fallback shows policy text. |
+| Adjudication | Dated, per-line calculations and clause excerpts. Ask this claim can run on-device clause selection in a worker. The screen shows policy text while it loads and times out after two minutes. Model compatibility, download and device memory affect availability. The fallback shows policy text. |
 | Quality | Cross-claim invoice fingerprint plus date, identity and total checks. Closely similar names and OCR errors need human review. |
-| Workbench | Evidence chat, overrides, source links, local queue and operational metrics. Demo rows persist per browser. Reopened uploads retain transcripts. Original upload previews last for the current page session. |
-| SOAP | Login and policy read exercised live. Submit and reconciliation implemented with mocked retry tests. A separate synthetic live query reached DECIDED but initially failed reconciliation. The revised path requires a matching reference and amount with a terminal status. |
+| Workbench | Evidence chat, overrides, source links, local queue and operational metrics. Demo rows persist per browser. Reopened uploads retain transcripts. Same-tab recovery uses session storage when space permits. |
+| SOAP | Login and policy read exercised live. Submit and reconciliation implemented with mocked retry tests. A separate synthetic live query reached DECIDED but initially failed reconciliation. The revised live test returned RECORDED, then DECIDED with the same reference and ₹42,200. Session expiry and retry faults were injected locally. |
 | Change | Dated release, simulations, tests and changelog. |
 | Audit | Timestamped workflow actions. Production identity, tamper-evident retention and distributed transactional locks remain open. |
 
@@ -123,7 +125,7 @@ The 27 December local suite passed 24 tests (12 core cases, 9 integration and ed
 
 - Brief and policy review. The candidate set the priorities of turnaround, operating cost, fraud control and a zero-cost demo. OpenAI Codex analysed the brief, compared it with the pack and surfaced conflicting labels.
 - Implementation. Codex generated substantial application code, extraction and rule logic, tests, documentation and deployment configuration, and operated GitHub and Vercel. The candidate must review the code and explain the decisions personally.
-- Validation. Codex ran local OCR and payment comparisons, unit tests and a synthetic live read-only integration check. No hidden-set results are claimed.
+- Validation. Codex ran local OCR and payment comparisons, unit tests and synthetic live checks including a sandbox decision and status reconciliation. No hidden-set results are claimed.
 - Runtime. Tesseract performs OCR. A browser language model or a locally executed quantised Qwen model can select the relevant clause from a shortlist, with its original text and the deterministic reason displayed together. The evidence search works independently. Neither model can set a payable, suppress an alert, submit a decision or alter a policy.
 
 See [walkthrough notes](WALKTHROUGH.md) for a code reading guide.
