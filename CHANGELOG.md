@@ -1,5 +1,11 @@
 # Release notes
 
+## 1.3 · 28 December 2026 · Post-deadline verification
+
+- One hosted check stopped polling while the job still showed processing. On Vercel the first poll now starts queued work and polls wait up to four seconds to keep the worker active. Pending inputs are stored privately until completion. A stalled lease can be retried after 115 seconds.
+- A sandbox receipt had DECIDED on read-back but did not reconcile. Check final status, reference and amount separately from the submission acknowledgement. Log both status values and expose pending confirmations.
+- Added five sequential live checks, officer-entered identity with old and new values, day-first dates, explicit hospital network labels and a constrained clause selector to reduce unsupported citations.
+
 ## 1.2 · 27 December 2026 · Source documents
 
 - Added seven synthetic scanned PDFs, matching inline previews, OCR transcripts and highlighted rows so officers can trace each figure to the page.

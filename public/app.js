@@ -55,11 +55,11 @@ function rows(){
 function operations(){
  tab('ops')
  const done=jobs.filter(j=>j.final),all=jobs.length,open=jobs.filter(j=>!j.final)
- const closed=done.map(j=>(j.events.at(-1).at-j.created)/3600)
+ const closed=done.filter(j=>!j.demo).map(j=>(j.events.at(-1).at-j.created)/3600)
  const replay=jobs.filter(j=>j.c.network!==null)
  main.innerHTML='<small>Management / pilot measures</small><h1>Where is work waiting?</h1><p>Illustrative queue plus this browser’s uploads. Excludes other officers. Simulated cases are labelled DEMO.</p><div class="grid">'+
  metric('Reviewed',done.length+' / '+all,'Decisions recorded')+
- metric('Mean turnaround',closed.length?(sum(closed,x=>x)/closed.length).toFixed(1)+'h':'—','Receipt to decision')+
+ metric('Mean turnaround',closed.length?(sum(closed,x=>x)/closed.length).toFixed(3)+'h':'—','Uploads only · receipt to decision')+
  metric('Oldest open',Math.max(0,...open.map(hours))+'h','Compare with 96h baseline')+
  metric('Overrides',done.filter(j=>j.final[0]!==j.detail.result.payable_amount||j.final[1]!==j.detail.result.decision).length,'Changed amount or decision')+'</div><div class="split"><div class="panel"><h2>Open work by age</h2>'+
  [[0,24],[24,48],[48,72],[72,Infinity]].map(([l,h])=>{let n=open.filter(j=>hours(j)>=l&&hours(j)<h).length;return line(h===Infinity?'72h and above':l+'–'+h+'h',n)+'<div class="bar"><i style="width:'+100*n/(open.length||1)+'%"></i></div>'}).join('')+act('ageing','Open ageing queue')+'</div><div class="panel"><h2>Policy impact</h2><p>Replay the same '+replay.length+' cases with known network status under each rule set. Recorded decisions stay unchanged.</p>'+
@@ -99,6 +99,7 @@ function inspect(j){
  '<div class="panel"><div class="row"><h2>Bill reconciliation</h2>'+act('clause','Policy clauses ↗','link')+'</div><div class="scroll"><table><thead><tr><th>Item</th><th>Billed</th><th>Allowed</th><th>Basis</th></tr></thead><tbody>'+d.lines.map((x,i)=>'<tr><td><button class="link" data-line="'+i+'">'+esc(x.label)+'</button></td><td>'+money(x.billed)+'</td><td>'+money(x.allowed)+'</td><td>'+esc(x.reason)+'</td></tr>').join('')+'</tbody></table></div></div></section>'+
  '<aside><div class="panel">'+pill(j.final?'Reviewed':r.decision,r.decision==='query'?'warn':'')+'<div class="big">'+money(j.final?j.final[0]:r.payable_amount)+'</div><p>'+esc(d.reason)+'</p>'+line('Billed lines',money(f.total_billed))+line('After line rules',money(d.subtotal))+line('After caps',money(d.covered))+line('Co-pay · '+d.share+'%',money(d.covered-r.payable_amount))+line('Provisional payable',money(r.payable_amount))+
  (j.final?'<p>Recorded · '+esc(j.final.join(' / '))+'</p>':'<div class="actions">'+act('confirm',j.pending?'Retry submission':'Review decision','primary')+'</div>')+
+ (j.pending&&!j.final?'<p class="banner warn">Core confirmation pending. Retry the same decision.</p>':'')+
  '<p>'+esc(j.demo?'Example only · saved in this browser':j.sync?.confirmed?'Core confirmed · '+j.sync.reference:'Sandbox · '+j.policy)+'</p></div><div class="panel"><h3>Policy replay</h3><p>What if the same treatment fell under the other rules?</p>'+
  (c.network==null?'Set hospital network to compare.':line('Earlier',money(d.replay.old))+line('2027',money(d.replay.new))+line('Change',money(d.replay.new-d.replay.old)))+'</div><div class="panel"><h3>Audit history</h3>'+j.events.map(e=>'<p><small>'+new Date(e.at*1000).toLocaleString('en-IN')+'</small><br>'+esc(e.what)+'</p>').join('')+'</div></aside></div>'
  $('back').onclick=home
@@ -122,15 +123,16 @@ function inspect(j){
 function persist(){localStorage.setItem('starr-v3',JSON.stringify(jobs.map(j=>j.demo?j:{key:j.key})))}
 function review(j){
  const r=j.detail.result, [amt,decision,why]=j.pending||[r.payable_amount,r.decision,'']
- popup('<h2>Review decision</h2><p>'+esc(j.demo?'Training case · no core write':'This sends a decision to the mock SOAP core.')+'</p><form id="decision"><label>Disposition<select id="outcome">'+['approve','partial','reject','query'].map(k=>'<option '+(k===decision?'selected':'')+'>'+k+'</option>').join('')+'</select></label><label>Amount in rupees<input required id="pay" type="number" min="0" max="'+r.fields.total_billed+'" value="'+amt+'"></label><label>Reason<textarea id="why" required maxlength="400">'+esc(why)+'</textarea></label><p id="msg"></p>'+act('save','Confirm decision','primary')+'</form>')
+ popup('<h2>Review decision</h2><p>'+esc(j.demo?'Training case · no core write':'This sends a decision to the mock SOAP core.')+'</p><form id="decision"><label>Officer ID<input id="officer" required maxlength="60" value="Pilot-01"></label><label>Disposition<select id="outcome">'+['approve','partial','reject','query'].map(k=>'<option '+(k===decision?'selected':'')+'>'+k+'</option>').join('')+'</select></label><label>Amount in rupees<input required id="pay" type="number" min="0" max="'+r.fields.total_billed+'" value="'+amt+'"></label><label>Reason<textarea id="why" required maxlength="400">'+esc(why)+'</textarea></label><p id="msg"></p>'+act('save','Confirm decision','primary')+'</form>')
  $('decision').onsubmit=async e=>{
  e.preventDefault()
+ const officer=$('officer').value.trim()
  const amount=+$('pay').value,decision=$('outcome').value,reason=$('why').value.trim()
- if(!reason||decision!=='query'&&(j.detail.checks.length||decision!==(amount===0?'reject':amount===r.fields.total_billed?'approve':'partial'))){$('msg').textContent='Check amount and decision. Resolve outstanding checks or select query.';return}
+ if(!officer||!reason||decision!=='query'&&(j.detail.checks.length||decision!==(amount===0?'reject':amount===r.fields.total_billed?'approve':'partial'))){$('msg').textContent='Check amount and decision. Resolve outstanding checks or select query.';return}
  $('save').disabled=true
  try{
- if(j.demo){j.final=[amount,decision,reason];j.events.push({at:Date.now()/1000,what:'Officer · '+j.final.join(' / ')})}
- else Object.assign(j,await api('review/'+j.key,{amount,decision,reason}))
+ if(j.demo){j.final=[amount,decision,reason];j.events.push({at:Date.now()/1000,what:officer+' · '+r.decision+' '+r.payable_amount+' → '+decision+' '+amount+' · '+reason})}
+ else Object.assign(j,await api('review/'+j.key,{amount,decision,reason,officer}))
  persist();modal.close();inspect(j)
  }catch(err){$('msg').textContent=err.message+' Retry the same details.';$('save').disabled=false}
  }
@@ -184,9 +186,11 @@ function chat(j){
  $('interpret').onclick=async()=>{
  const node=$('interpretation');node.textContent='Loading the on-device language model…'
  try{
- const refs=policies[c.plan],ids=['2.1','3.1','3.2','4.1','4.2','4.3','5.1','5.2','6.1',...(d.version==='2027.01'?['M7']:[])]
- const context=ids.map(k=>'§'+k+' '+refs[k]).join('\n')
- const prompt='Explain in two short sentences why the applicable clauses matter to a claims officer. Cite only supplied clause numbers. Do not calculate money. Facts: '+d.reason+'\n'+context
+ const refs=policies[c.plan]
+ const ids=Array.from(new Set([...(r.fraud_flags.length?['7.4']:[]),...(r.claim_type==='daycare'||d.version==='2027.01'&&c.network===false?['M7']:[]),...Array.from([d.reason,...d.lines.map(l=>l.reason)].join(' ').matchAll(/§(\d+\.\d+)/g),m=>m[1])])).filter(k=>refs?.[k])
+ if(!ids.length)throw Error('No applicable policy')
+ const context=ids.map((k,i)=>String.fromCharCode(65+i)+'. §'+k+' '+refs[k]).join('\n')
+ const prompt='Choose the most important policy clause to explain this claim review. Prioritize inconsistent records, then payment restrictions. Reply only with the letter of the best option.\nClaim: '+d.reason+'\nOptions:\n'+context
  let answer
  if(window.LanguageModel&&await window.LanguageModel.availability()!=='unavailable'){
  const session=await window.LanguageModel.create();answer=await session.prompt(prompt);session.destroy()
@@ -194,19 +198,20 @@ function chat(j){
  const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2')
  env.allowLocalModels=false
  ai=ai||await pipeline('text-generation','onnx-community/Qwen2.5-0.5B-Instruct',{dtype:'q4',device:'wasm'})
- const out=await ai([{role:'user',content:prompt}],{max_new_tokens:110,do_sample:false})
+ const out=await ai([{role:'user',content:prompt}],{max_new_tokens:8,do_sample:false})
  answer=out[0].generated_text.at(-1).content
  }
- const citations=Array.from(answer.matchAll(/§\s*(\d+\.\d+|M7)/g),m=>m[1])
- if(!citations.length||citations.some(id=>!ids.includes(id))){
-   node.textContent='Unverified model citations. Review these policy excerpts instead. '+context
+ const index=(answer.trim().match(/^(?:option\s*)?([A-Z])\b/i)?.[1]||'').toUpperCase().charCodeAt(0)-65
+ const id=ids[index]
+ if(!id){
+   node.textContent='Unverified model selection. Review these excerpts. '+context
    return
  }
- node.textContent='AI draft · verify against policy. '+answer+'\n\n'+context
+ node.textContent='AI clause selection · '+c.plan+' §'+id+' — '+refs[id]+' Evidence · '+(id==='7.4'?r.fraud_flags.map(human).join(', '):d.reason)
  }catch{node.textContent='Local model unavailable. Policy excerpts follow. '+contextFallback(j)}
  }
 }
-function contextFallback(j){return (policies[j.c.plan]||{})['6.1']||'Verify membership.'}
+function contextFallback(j){return Object.entries(policies[j.c.plan]||{}).filter(([k])=>k!=='M7'||j.detail.version==='2027.01').map(([k,v])=>'§'+k+' '+v).join(' ')||'Verify membership.'}
 async function start(){
  try{
  const examples=await api('examples')

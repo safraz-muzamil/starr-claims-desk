@@ -21,6 +21,10 @@ A fresh offline pass through all 286 pages of the 60 supplied cases identified o
 
  New claim accepts synthetic PDF, PNG and JPEG files with a combined size up to 3 MB. Use the matching policy number from the supplied index. The evaluator accepts direct HTTPS file URLs, with separate limits described below.
 
+## Verification update · 28 December
+
+The 27 December submission window has ended. This revision adds `test_release.py` and a sequential five-case test on the integration page. On Vercel keep polling the status URL to advance queued work. Only use fictional material. Pending inputs may remain in private storage if a client abandons a job. Pre-2027 claims return inpatient for compatibility. An explicit hospital network label on the invoice is used if no network choice is supplied. The test hook boolean always wins. Officer IDs are self-reported in the pilot.
+
 ## Setup
 
 Python 3.12 is recommended. Run from the repository root.
@@ -100,7 +104,7 @@ Nine authored fixtures use the same calculation with the legacy branch forced fo
 | Same-day Senior cataract outside network | 24,000 | 21,000 | daycare |
 | Smart day-care at 61 outside network | 45,000 | 37,500 | daycare |
 
-The local suite passed 24 tests (12 core cases, 9 integration and edge tests, and 3 scan tests) including retries, expiry, duplicate invoices, age boundaries, exclusions, waits and the hook result shape. A fresh offline run averaged 851.81 ms for reading and OCR, 0.288 ms for extraction and 0.082 ms for rules per claim on the development Mac. A live generated-scan run took 31.42 seconds in the worker, including core lookup. It returned ₹40,200, query, name_age_mismatch and total_mismatch. This is one observation, not a latency percentile. Paid inference API fees were ₹0. Compute, network, staff time and future hosting costs are unmeasured.
+The 27 December local suite passed 24 tests (12 core cases, 9 integration and edge tests, and 3 scan tests) including retries, expiry, duplicate invoices, age boundaries, exclusions, waits and the hook result shape. A fresh offline run averaged 851.81 ms for reading and OCR, 0.288 ms for extraction and 0.082 ms for rules per claim on the development Mac. A live generated-scan run took 31.42 seconds in the worker, including core lookup. It returned ₹40,200, query, name_age_mismatch and total_mismatch. This is one observation, not a latency percentile. Paid inference API fees were ₹0. Compute, network, staff time and future hosting costs are unmeasured.
 
 ## Feature status and limits
 
@@ -111,7 +115,7 @@ The local suite passed 24 tests (12 core cases, 9 integration and edge tests, an
 | Adjudication | Dated, per-line calculations and clause excerpts. On-device LLM draft available through Ask this claim. Model compatibility, download and device memory affect availability. The fallback shows policy text. |
 | Quality | Cross-claim invoice fingerprint plus date, identity and total checks. Closely similar names and OCR errors need human review. |
 | Workbench | Evidence chat, overrides, source links, local queue and operational metrics. Demo rows persist per browser. Reopened uploads retain transcripts. Original upload previews last for the current page session. |
-| SOAP | Login and policy read exercised live. Submit and reconciliation implemented with mocked retry tests. No live write used for the test check. |
+| SOAP | Login and policy read exercised live. Submit and reconciliation implemented with mocked retry tests. A separate synthetic live query reached DECIDED but initially failed reconciliation. The revised path requires a matching reference and amount with a terminal status. |
 | Change | Dated release, simulations, tests and changelog. |
 | Audit | Timestamped workflow actions. Production identity, tamper-evident retention and distributed transactional locks remain open. |
 
@@ -120,6 +124,6 @@ The local suite passed 24 tests (12 core cases, 9 integration and edge tests, an
 - Brief and policy review. The candidate set the priorities of turnaround, operating cost, fraud control and a zero-cost demo. OpenAI Codex analysed the brief, compared it with the pack and surfaced conflicting labels.
 - Implementation. Codex generated substantial application code, extraction and rule logic, tests, documentation and deployment configuration, and operated GitHub and Vercel. The candidate must review the code and explain the decisions personally.
 - Validation. Codex ran local OCR and payment comparisons, unit tests and a synthetic live read-only integration check. No hidden-set results are claimed.
-- Runtime. Tesseract performs OCR. A browser language model or a locally executed quantised Qwen model can draft policy explanations. The evidence search works independently. Neither model can set a payable, suppress an alert, submit a decision or alter a policy.
+- Runtime. Tesseract performs OCR. A browser language model or a locally executed quantised Qwen model can select the relevant clause from a shortlist, with its original text and the deterministic reason displayed together. The evidence search works independently. Neither model can set a payable, suppress an alert, submit a decision or alter a policy.
 
 See [walkthrough notes](WALKTHROUGH.md) for a code reading guide.

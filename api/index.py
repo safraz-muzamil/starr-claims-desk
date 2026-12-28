@@ -3,10 +3,31 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from workflow import process,event,adjudicate,core,load,save,lock
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from urllib.parse import urlsplit,parse_qs
 
 queue=ThreadPoolExecutor(1)
+active={}
+
+def poll(key):
+    # The platform may suspend idle workers. Keep compute available during polling.
+    with lock:
+        job=load(key)
+        future=active.get(key)
+        if job and 'work' in job and future is None and time.time()>=job.get('lease',0):
+            data,upload=job['work']
+            blobs=[base64.b64decode(x,validate=True) for x in data['files']] if upload else None
+            future=queue.submit(process,key,data,blobs)
+            active[key]=future
+            def clear(done):
+                with lock:
+                    active.pop(key,None)
+            future.add_done_callback(clear)
+    if future:
+        wait([future],timeout=4)
+        job=load(key)
+    return job
+
 def submit(data,upload=False):
     if not isinstance(data,dict) or not isinstance(data.get('files'),list) or not 1<=len(data['files'])<=40:raise ValueError()
     if not all(re.fullmatch(r'[\w.-]{1,80}',data.get(k,'')) for k in ('policy_number','claim_id')):raise ValueError()
@@ -14,8 +35,11 @@ def submit(data,upload=False):
     blobs=[base64.b64decode(x,validate=True) for x in data['files']] if upload else None
     if not upload and not all(x.startswith('https://') for x in data['files']):raise ValueError()
     key=uuid.uuid4().hex
-    save(key,dict(status='queued',step='In queue'))
-    queue.submit(process,key,data,blobs)
+    save(key,dict(status='queued',step='In queue',work=[data,upload],created=time.time()))
+    if not os.getenv('VERCEL'):
+        with lock:
+            active[key]=queue.submit(process,key,data,blobs)
+            active[key].add_done_callback(lambda done:active.pop(key,None))
     return key
 
 class handler(BaseHTTPRequestHandler):
@@ -72,7 +96,9 @@ class handler(BaseHTTPRequestHandler):
         m=re.fullmatch(r'/api/(eval/status|job|review|network)/([a-f0-9]{32})',path)
         if not m:return self.reply({},404)
         op,key=m.groups()
-        job=load(key)
+        job=poll(key) if op in ('eval/status','job') else load(key)
+        if job and job['status'] in ('queued','processing'):
+            job={k:job[k] for k in ('status','step','created') if k in job}
         if not job:return self.reply({},404)
         if (op in ('review','network'))!=post:return self.reply({},405)
         if op=='eval/status':
@@ -97,7 +123,9 @@ class handler(BaseHTTPRequestHandler):
                     intended=[amount,decision,reason]
                     if job.get('pending',intended)!=intended:return self.reply({},409)
                     job['pending']=intended
-                    event(job,'Officer · '+str(intended))
+                    officer=str(data.get('officer','Pilot officer')).strip()[:60]
+                    before=job['detail']['result']
+                    event(job,f"{officer} · {before['decision']} {before['payable_amount']} → {decision} {amount} · {reason}")
                     save(key,job)
                     response=core.submit(job['claim'],key,decision,amount,reason)
                     job['sync']=response

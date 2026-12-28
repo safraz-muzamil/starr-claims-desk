@@ -41,6 +41,6 @@ class Core:
     def submit(self,cid,request_id,decision,amount,reason):
         saved=self.call('SubmitClaimDecision',ClaimId=cid,Decision=decision.upper(),PayableAmount=amount,Remarks=reason,RequestId=request_id)
         echo=self.call('GetClaimStatus',ClaimId=cid)
-        ok=bool(saved.get('ReferenceNumber')) and saved['ReferenceNumber']==echo.get('ReferenceNumber') and float(echo.get('PayableAmount',-1))==amount and echo.get('Status')==saved.get('Status')
-        return dict(confirmed=ok,reference=saved.get('ReferenceNumber'),status=echo.get('Status'))
+        ok=bool(saved.get('ReferenceNumber')) and saved['ReferenceNumber']==echo.get('ReferenceNumber') and float(echo.get('PayableAmount',-1))==amount and echo.get('Status') in ('DECIDED','OK')
+        return dict(confirmed=ok,reference=saved.get('ReferenceNumber'),status=echo.get('Status'),ack=saved.get('Status'),read_reference=echo.get('ReferenceNumber'),read_amount=echo.get('PayableAmount'))
 core=Core()

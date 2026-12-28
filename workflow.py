@@ -40,6 +40,7 @@ def adjudicate(c):
 
 def process(key,data,uploads=None):
     job=dict(status='processing',claim=data['claim_id'],created=time.time(),events=[],step='Read documents')
+    job.update(work=[data,uploads is not None],lease=time.time()+115)
     try:
         save(key,job)
         with ThreadPoolExecutor(max_workers=4) as pool:
@@ -72,4 +73,6 @@ def process(key,data,uploads=None):
         job.update(status='ready',step='Review',detail=detail,c=c,pages=pages,policy=data['policy_number'],duration=round(time.time()-job['created'],2))
     except Exception as e:
         job.update(status='failed',step='Check source files and retry · '+type(e).__name__)
+    job.pop('work',None)
+    job.pop('lease',None)
     save(key,job)

@@ -19,7 +19,11 @@ def extract(texts,policy,network):
     def get(kind):return texts[ix(kind)] if kind in kinds else ''
     bill,summ,card=map(get,['bill','discharge','ID'])
     def name(t):return re.sub(r'\blyer\b','Iyer',find(t,r'^(?:patient(?: name)?|name|member)\s*[:.]\s*(.+)').split(' Collect')[0].strip(' ;:.'),flags=re.I)
-    def day(t,key):return find(t,key+r'\W*(\d{4}[-/]\d\d[-/]\d\d)').replace('/','-')
+    def day(t,key):
+        value=find(t,key+r'\W*(\d{4}[-/]\d\d[-/]\d\d|\d\d[-/]\d\d[-/]\d{4})').replace('/','-')
+        if len(value)==10 and value[2]=='-':
+            value='-'.join(reversed(value.split('-')))
+        return value
     adm=r'(?:date of admission|admitted|admission date)'
     dis=r'(?:date of discharge|discharged|discharge date)'
     diag=find(summ,r'diagnosis\W+([^\n(]+)')
@@ -35,6 +39,9 @@ def extract(texts,policy,network):
     sources=dict(patient_name=ix('discharge') if name(summ) else ix('bill') if name(bill) else ix('ID'),
         diagnosis=ix('discharge'),total_billed=ix('bill'),admission_date=ix('discharge') if day(summ,adm) else ix('bill'),
         discharge_date=ix('discharge') if day(summ,dis) else ix('bill'))
+    hospital_network=find(bill,r'^hospital network\s*:\s*(.+)$').casefold()
+    if network is None:
+        network={'in network':True,'network':True,'non-network':False,'out of network':False}.get(hospital_network)
     plantext=policy.get('Plan') or card
     plan=next((p for p in ['Smart','Senior','Family'] if p.lower() in plantext.lower()),'Unknown')
     flags,checks=[],[]

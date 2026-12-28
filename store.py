@@ -17,7 +17,7 @@ def save(key,value):
 def load(key):
     with closing(db()) as c:
         row=c.execute('SELECT v FROM records WHERE k=?',(key,)).fetchone()
-    if (os.getenv('BLOB_STORE_ID') or os.getenv('BLOB_READ_WRITE_TOKEN')) and (not row or 'ready' not in row[0]):
+    if (os.getenv('BLOB_STORE_ID') or os.getenv('BLOB_READ_WRITE_TOKEN')):
         from vercel.blob import sync
         try:return json.loads(sync.get_blob('starr/'+key+'.json',access='private').body)
         except Exception as err:
