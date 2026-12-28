@@ -25,3 +25,23 @@ setImmediate(()=>{
  assert(nodes.main.innerHTML.includes('Policy impact'))
  console.log('Local DOM stub: seven demo rows + restored upload, detail, highlights and operations passed')
 })
+
+setImmediate(async()=>{
+ let prompt,answer='A'
+ env.setTimeout=setTimeout
+ env.clearTimeout=clearTimeout
+ env.window={}
+ env.Worker=class {
+  postMessage(input){prompt=input;this.onmessage({data:{answer}})}
+  terminate(){}
+ }
+ vm.runInContext('chat(jobs.find(j=>j.claim==="DEMO-101"))',env)
+ await nodes.interpret.onclick()
+ assert(prompt.includes('total mismatch'))
+ assert(!prompt.includes('Rohan')&&!prompt.includes('40200'))
+ assert(nodes.interpretation.textContent.includes('Smart §7.4'))
+ answer='Z'
+ await nodes.interpret.onclick()
+ assert(nodes.interpretation.textContent.includes('Unverified model selection'))
+ console.log('Stubbed clause worker: valid choice, invalid choice and minimized prompt passed')
+})

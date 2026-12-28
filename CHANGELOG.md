@@ -1,5 +1,9 @@
 # Release notes
 
+## 1.4.1 · 28 December 2026 · Browser inference
+
+The full-text selection prompt timed out in a clean browser. Limit the input to the claim issue and short policy excerpts. Keep the complete text and citations in the review pane.
+
 ## 1.4 · 28 December 2026 · OCR and review follow-up
 
 - Handle a currency separator misread as a hyphen on an ID card and compare zero with O in names while retaining the source spelling.

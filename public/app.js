@@ -204,7 +204,13 @@ function chat(j){
  if(!ids.length)throw Error('No applicable policy')
  const context=ids.map((k,i)=>String.fromCharCode(65+i)+'. §'+k+' '+refs[k]).join('\n')
  node.textContent='Matching policy excerpts locally… '+context
- const prompt='Choose the most important policy clause to explain this claim review. Prioritize inconsistent records, then payment restrictions. Reply only with the letter of the best option.\nClaim: '+d.reason+'\nOptions:\n'+context
+ // Use a concise issue description. Keep the complete policy wording on screen.
+ const issue=r.fraud_flags.length?r.fraud_flags.map(human).join(', '):
+  d.ratio<100?'room rent over limit':d.subtotal>d.eligible?'cataract ceiling':
+  d.reason.includes('wait')||d.reason.includes('Initial')?'waiting period':
+  r.claim_type==='daycare'?'day care':d.share?'co-payment':'hospital charges'
+ const choices=ids.map((k,i)=>String.fromCharCode(65+i)+'. '+refs[k].split(/\s+/).slice(0,12).join(' ')).join('\n')
+ const prompt='Which insurance clause applies to '+issue+'? Answer with one letter only.\n'+choices
  let answer
  if(window.LanguageModel&&await window.LanguageModel.availability()!=='unavailable'){
  const session=await window.LanguageModel.create();answer=await session.prompt(prompt);session.destroy()
